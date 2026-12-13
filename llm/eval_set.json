@@ -1,0 +1,122 @@
+[
+ {
+  "id": 1,
+  "cat": "聚合",
+  "q": "哪个类目的加购人数最多？只返回类目ID和加购人数",
+  "gold": "SELECT category_id, COUNT(DISTINCT user_id) AS cart_users FROM events WHERE behavior_type='cart' GROUP BY category_id ORDER BY cart_users DESC LIMIT 1"
+ },
+ {
+  "id": 2,
+  "cat": "聚合",
+  "q": "在加购人数不少于50人的类目中，加购到购买的转化率最低的是哪个类目？返回类目ID、加购人数、购买人数和转化率",
+  "gold": "SELECT category_id, COUNT(DISTINCT CASE WHEN behavior_type='cart' THEN user_id END) AS cart_u, COUNT(DISTINCT CASE WHEN behavior_type='buy' THEN user_id END) AS buy_u, ROUND(1.0*COUNT(DISTINCT CASE WHEN behavior_type='buy' THEN user_id END)/COUNT(DISTINCT CASE WHEN behavior_type='cart' THEN user_id END),4) AS conv FROM events WHERE behavior_type IN ('cart','buy') GROUP BY category_id HAVING cart_u>=50 ORDER BY conv ASC LIMIT 1"
+ },
+ {
+  "id": 3,
+  "cat": "聚合",
+  "q": "一天24小时中，哪个小时（北京时间）的活跃用户数最多？返回小时和活跃用户数",
+  "gold": "SELECT strftime('%H', datetime(timestamp,'unixepoch','+8 hours')) AS hour, COUNT(DISTINCT user_id) AS users FROM events GROUP BY hour ORDER BY users DESC LIMIT 1"
+ },
+ {
+  "id": 4,
+  "cat": "聚合",
+  "q": "四种行为类型各占多少比例？返回占比（小数形式，保留4位），按行为量降序",
+  "gold": "SELECT behavior_type, COUNT(*) AS cnt, ROUND(1.0*COUNT(*)/SUM(COUNT(*)) OVER(),4) AS share FROM events GROUP BY behavior_type ORDER BY cnt DESC"
+ },
+ {
+  "id": 5,
+  "cat": "聚合",
+  "q": "购买次数最多的前5个用户分别买了多少次？",
+  "gold": "SELECT user_id, COUNT(*) AS buy_times FROM events WHERE behavior_type='buy' GROUP BY user_id ORDER BY buy_times DESC LIMIT 5"
+ },
+ {
+  "id": 6,
+  "cat": "趋势",
+  "q": "每天的活跃用户数（DAU）是多少？按日期升序",
+  "gold": "SELECT date, COUNT(DISTINCT user_id) AS dau FROM events GROUP BY date ORDER BY date"
+ },
+ {
+  "id": 7,
+  "cat": "趋势",
+  "q": "每天的购买人数如何变化？按日期升序返回",
+  "gold": "SELECT date, COUNT(DISTINCT user_id) AS buyers FROM events WHERE behavior_type='buy' GROUP BY date ORDER BY date"
+ },
+ {
+  "id": 8,
+  "cat": "趋势",
+  "q": "12月2日的DAU比12月1日增长了百分之几？",
+  "gold": "SELECT ROUND((SELECT COUNT(DISTINCT user_id) FROM events WHERE date='2017-12-02')*100.0/(SELECT COUNT(DISTINCT user_id) FROM events WHERE date='2017-12-01') - 100, 1) AS growth_pct"
+ },
+ {
+  "id": 9,
+  "cat": "趋势",
+  "q": "每天UV口径的加购转化率（当天购买人数除以当天加购人数）是多少？按日期升序",
+  "gold": "SELECT date, ROUND(1.0*COUNT(DISTINCT CASE WHEN behavior_type='buy' THEN user_id END)/COUNT(DISTINCT CASE WHEN behavior_type='cart' THEN user_id END),4) AS conv FROM events WHERE behavior_type IN ('cart','buy') GROUP BY date ORDER BY date"
+ },
+ {
+  "id": 10,
+  "cat": "趋势",
+  "q": "会话数最多的是哪一天，有多少个会话？",
+  "gold": "SELECT date, COUNT(DISTINCT session_id) AS sessions FROM events GROUP BY date ORDER BY sessions DESC LIMIT 1"
+ },
+ {
+  "id": 11,
+  "cat": "分群",
+  "q": "人均会话数是多少（保留1位小数）？",
+  "gold": "SELECT ROUND(COUNT(DISTINCT session_id)*1.0/COUNT(DISTINCT user_id),1) AS avg_sessions FROM events"
+ },
+ {
+  "id": 12,
+  "cat": "分群",
+  "q": "会话数超过10次的用户有多少人？",
+  "gold": "SELECT COUNT(*) AS heavy_users FROM (SELECT user_id FROM events GROUP BY user_id HAVING COUNT(DISTINCT session_id)>10)"
+ },
+ {
+  "id": 13,
+  "cat": "分群",
+  "q": "首购用户的次日留存率是多少（即首购后第1天仍有任意行为的首购用户占比，保留4位小数）？",
+  "gold": "WITH fb AS (SELECT user_id, MIN(date) AS f FROM events WHERE behavior_type='buy' GROUP BY user_id) SELECT ROUND(1.0*COUNT(DISTINCT CASE WHEN e.date=date(fb.f,'+1 day') THEN e.user_id END)/COUNT(*),4) AS d1_retention FROM fb LEFT JOIN events e ON e.user_id=fb.user_id"
+ },
+ {
+  "id": 14,
+  "cat": "分群",
+  "q": "首购后第3天仍有任意行为的用户占首购用户的比例是多少（保留4位小数）？",
+  "gold": "WITH fb AS (SELECT user_id, MIN(date) AS f FROM events WHERE behavior_type='buy' GROUP BY user_id) SELECT ROUND(1.0*COUNT(DISTINCT CASE WHEN e.date=date(fb.f,'+3 day') THEN e.user_id END)/COUNT(*),4) AS d3_retention FROM fb LEFT JOIN events e ON e.user_id=fb.user_id"
+ },
+ {
+  "id": 15,
+  "cat": "分群",
+  "q": "首购前有收藏或加购行为的用户，和首购前没有互动的用户，两组的首购后第1天留存率各是多少？返回两组各自的留存率（保留4位小数）",
+  "gold": "WITH fb AS (SELECT user_id, MIN(date) AS f FROM events WHERE behavior_type='buy' GROUP BY 1), inter AS (SELECT DISTINCT e.user_id FROM events e JOIN fb ON e.user_id=fb.user_id WHERE e.date<=fb.f AND e.behavior_type IN ('fav','cart')), m AS (SELECT fb.user_id, fb.f, CASE WHEN inter.user_id IS NULL THEN 0 ELSE 1 END AS has_inter FROM fb LEFT JOIN inter ON fb.user_id=inter.user_id), d AS (SELECT m.user_id, m.has_inter, MAX(CASE WHEN e.date=date(m.f,'+1 day') THEN 1 ELSE 0 END) AS alive FROM m LEFT JOIN events e ON e.user_id=m.user_id GROUP BY m.user_id, m.has_inter) SELECT has_inter, ROUND(1.0*SUM(alive)/COUNT(*),4) AS d1_retention FROM d GROUP BY has_inter ORDER BY has_inter"
+ },
+ {
+  "id": 16,
+  "cat": "漏斗",
+  "q": "按UV口径，点击、收藏、加购、购买四个阶段各有多少去重用户？按漏斗顺序返回",
+  "gold": "SELECT behavior_type, COUNT(DISTINCT user_id) AS users FROM events WHERE behavior_type IN ('pv','fav','cart','buy') GROUP BY behavior_type ORDER BY CASE behavior_type WHEN 'pv' THEN 1 WHEN 'fav' THEN 2 WHEN 'cart' THEN 3 ELSE 4 END"
+ },
+ {
+  "id": 17,
+  "cat": "漏斗",
+  "q": "Session口径的整体购买转化率是多少（含购买的会话数占总会话数的比例，保留4位小数）？",
+  "gold": "SELECT ROUND(1.0*(SELECT COUNT(DISTINCT session_id) FROM events WHERE behavior_type='buy')/(SELECT COUNT(DISTINCT session_id) FROM events),4) AS session_conv"
+ },
+ {
+  "id": 18,
+  "cat": "漏斗",
+  "q": "加购人数不少于50人的类目中，转化率排名前三的是哪些？返回类目ID和转化率",
+  "gold": "SELECT category_id, ROUND(1.0*COUNT(DISTINCT CASE WHEN behavior_type='buy' THEN user_id END)/COUNT(DISTINCT CASE WHEN behavior_type='cart' THEN user_id END),4) AS conv FROM events WHERE behavior_type IN ('cart','buy') GROUP BY category_id HAVING COUNT(DISTINCT CASE WHEN behavior_type='cart' THEN user_id END)>=50 ORDER BY conv DESC LIMIT 3"
+ },
+ {
+  "id": 19,
+  "cat": "漏斗",
+  "q": "购买过至少2次的复购用户有多少人？",
+  "gold": "SELECT COUNT(*) AS repeat_buyers FROM (SELECT user_id FROM events WHERE behavior_type='buy' GROUP BY user_id HAVING COUNT(*)>=2)"
+ },
+ {
+  "id": 20,
+  "cat": "漏斗",
+  "q": "每个用户平均有多少条行为记录（保留1位小数）？",
+  "gold": "SELECT ROUND(COUNT(*)*1.0/COUNT(DISTINCT user_id),1) AS avg_behaviors FROM events"
+ }
+]
