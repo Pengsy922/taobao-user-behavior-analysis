@@ -5,7 +5,7 @@
   "ok_exec": true,
   "ok": true,
   "q": "哪个类目的加购人数最多？只返回类目ID和加购人数",
-  "sql": "SELECT category_id, COUNT(DISTINCT user_id) AS cart_users FROM events WHERE behavior_type='cart' GROUP BY category_id ORDER BY cart_users DESC LIMIT 1"
+  "sql": "SELECT category_id, COUNT(DISTINCT user_id) AS cart_users FROM events WHERE behavior_type = 'cart' GROUP BY category_id ORDER BY cart_users DESC LIMIT 1"
  },
  {
   "id": 2,
@@ -13,7 +13,7 @@
   "ok_exec": true,
   "ok": true,
   "q": "在加购人数不少于50人的类目中，加购到购买的转化率最低的是哪个类目？返回类目ID、加购人数、购买人数和转化率",
-  "sql": "SELECT category_id, COUNT(DISTINCT CASE WHEN behavior_type='cart' THEN user_id END) AS cart_users, COUNT(DISTINCT CASE WHEN behavior_type='buy' THEN user_id END) AS buy_users, ROUND(1.0*COUNT(DISTINCT CASE WHEN behavior_type='buy' THEN user_id END)/COUNT(DISTINCT CASE WHEN behavior_type='cart' THEN user_id END), 4) AS conv_rate FROM events GROUP BY category_id HAVING COUNT(DISTINCT CASE WHEN behavior_type='cart' THEN user_id END) >= 50 ORDER BY conv_rate ASC LIMIT 1"
+  "sql": "SELECT category_id, COUNT(DISTINCT CASE WHEN behavior_type='cart' THEN user_id END) AS cart_users, COUNT(DISTINCT CASE WHEN behavior_type='buy' THEN user_id END) AS buy_users, ROUND(1.0*COUNT(DISTINCT CASE WHEN behavior_type='buy' THEN user_id END)/COUNT(DISTINCT CASE WHEN behavior_type='cart' THEN user_id END), 4) AS conversion_rate FROM events WHERE behavior_type IN ('cart','buy') GROUP BY category_id HAVING COUNT(DISTINCT CASE WHEN behavior_type='cart' THEN user_id END) >= 50 ORDER BY conversion_rate ASC LIMIT 1"
  },
  {
   "id": 3,
@@ -53,7 +53,7 @@
   "ok_exec": true,
   "ok": true,
   "q": "每天的购买人数如何变化？按日期升序返回",
-  "sql": "SELECT date, COUNT(DISTINCT user_id) AS buyers FROM events WHERE behavior_type='buy' GROUP BY date ORDER BY date"
+  "sql": "SELECT date, COUNT(DISTINCT user_id) AS buy_users FROM events WHERE behavior_type='buy' GROUP BY date ORDER BY date"
  },
  {
   "id": 8,
@@ -117,7 +117,7 @@
   "ok_exec": true,
   "ok": false,
   "q": "首购前有收藏或加购行为的用户，和首购前没有互动的用户，两组的首购后第1天留存率各是多少？返回两组各自的留存率（保留4位小数）",
-  "sql": "WITH first_buy AS (\n  SELECT user_id, MIN(date) AS first_buy_date\n  FROM events\n  WHERE behavior_type = 'buy'\n  GROUP BY user_id\n),\npre_interact AS (\n  SELECT DISTINCT e.user_id\n  FROM events e\n  JOIN first_buy fb ON e.user_id = fb.user_id\n  WHERE e.behavior_type IN ('fav','cart')\n    AND e.date < fb.first_buy_date\n),\nretention AS (\n  SELECT fb.user_id,\n         CASE WHEN pi.user_id IS NOT NULL THEN 'with_interaction' ELSE 'no_interaction' END AS grp,\n         MAX(CASE WHEN e.date = date(fb.first_buy_date, '+1 day') THEN 1 ELSE 0 END) AS retained_d1\n  FROM first_buy fb\n  LEFT JOIN pre_interact pi ON fb.user_id = pi.user_id\n  LEFT JOIN events e ON e.user_id = fb.user_id\n  GROUP BY fb.user_id\n)\nSELECT grp,\n       ROUND(1.0*SUM(retained_d1)/COUNT(DISTINCT user_id), 4) AS d1_retention\nFROM retention\nGROUP BY grp"
+  "sql": "WITH first_buy AS (\n  SELECT user_id, MIN(date) AS first_buy_date\n  FROM events\n  WHERE behavior_type = 'buy'\n  GROUP BY user_id\n),\npre_interact AS (\n  SELECT DISTINCT e.user_id\n  FROM events e\n  JOIN first_buy fb ON e.user_id = fb.user_id\n  WHERE e.behavior_type IN ('fav','cart')\n    AND e.date < fb.first_buy_date\n),\ngrp AS (\n  SELECT fb.user_id, fb.first_buy_date,\n         CASE WHEN pi.user_id IS NOT NULL THEN 'with_interact' ELSE 'no_interact' END AS grp\n  FROM first_buy fb\n  LEFT JOIN pre_interact pi ON fb.user_id = pi.user_id\n),\nretained AS (\n  SELECT g.grp, g.user_id,\n         MAX(CASE WHEN e.date = date(g.first_buy_date, '+1 day') THEN 1 ELSE 0 END) AS retained_d1\n  FROM grp g\n  LEFT JOIN events e ON e.user_id = g.user_id\n  GROUP BY g.grp, g.user_id\n)\nSELECT grp,\n       ROUND(1.0*SUM(retained_d1)/COUNT(DISTINCT user_id), 4) AS d1_retention\nFROM retained\nGROUP BY grp"
  },
  {
   "id": 16,
